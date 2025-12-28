@@ -5,8 +5,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { studentService, Student } from '@/services/studentService';
-import { Edit, Trash2, Search } from 'lucide-react';
+import { Edit, Trash2, Search, Loader2 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 
 const Students = () => {
   const [students, setStudents] = useState<Student[]>([]);
@@ -18,6 +27,12 @@ const Students = () => {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
+
+  // Edit State
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [formData, setFormData] = useState<Partial<Student>>({});
 
   useEffect(() => {
     fetchStudents();
@@ -93,10 +108,42 @@ const Students = () => {
   };
 
   const handleEdit = (student: Student) => {
-    toast({
-      title: "Fitur Edit",
-      description: "Fungsionalitas edit akan segera diimplementasikan",
-    });
+    setEditingStudent(student);
+    setFormData({ ...student });
+    setIsEditOpen(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingStudent) return;
+
+    try {
+      setIsSaving(true);
+      // Construct payload with only allowed fields to avoid 400 Bad Request
+      // caused by sending read-only fields like id, created_at, etc.
+      const payload: Partial<Student> = {
+        name: formData.name,
+        class: formData.class,
+        email: formData.email,
+        // birthday: formData.birthday, // Wajib dihapus sesuai request user
+      };
+
+      await studentService.updateStudent(editingStudent.id, payload);
+      toast({
+        title: "Berhasil",
+        description: "Data siswa berhasil diperbarui",
+      });
+      setIsEditOpen(false);
+      fetchStudents();
+    } catch (error) {
+      console.error('Gagal update siswa:', error);
+      toast({
+        title: "Error",
+        description: "Gagal memperbarui data siswa",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const uniqueClasses = Array.from(new Set(students.map(s => s.class))).filter(Boolean);
@@ -127,12 +174,12 @@ const Students = () => {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Mahasiswa</h1>
+      <h1 className="text-3xl font-bold">Manajemen Mahasiswa</h1>
 
       {/* Filter */}
       <Card>
         <CardHeader>
-          <CardTitle>Manajemen Mahasiswa</CardTitle>
+          <CardTitle>Daftar Mahasiswa</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col sm:flex-row gap-4 mb-4">
@@ -266,6 +313,78 @@ const Students = () => {
           )}
         </CardContent>
       </Card>
+
+      {/* Edit Dialog */}
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Edit Data Mahasiswa</DialogTitle>
+            <DialogDescription>
+              Ubah detail mahasiswa di sini. Klik simpan setelah selesai.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="name" className="text-right">
+                Nama
+              </Label>
+              <Input
+                id="name"
+                value={formData.name || ''}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="class" className="text-right">
+                Kelas
+              </Label>
+              <Input
+                id="class"
+                value={formData.class || ''}
+                onChange={(e) => setFormData({ ...formData, class: e.target.value.toUpperCase() })}
+                className="col-span-3"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="email" className="text-right">
+                Email
+              </Label>
+              <Input
+                id="email"
+                value={formData.email || ''}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                className="col-span-3"
+              />
+            </div>
+            {/* <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="birthday" className="text-right">
+                Tanggal Lahir
+              </Label>
+              <Input
+                id="birthday"
+                type="date"
+                value={formData.birthday || ''}
+                onChange={(e) => setFormData({ ...formData, birthday: e.target.value })}
+                className="col-span-3"
+              />
+            </div> */}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditOpen(false)}>Batal</Button>
+            <Button onClick={handleSaveEdit} disabled={isSaving}>
+              {isSaving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Menyimpan...
+                </>
+              ) : (
+                'Simpan Perubahan'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

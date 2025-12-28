@@ -29,11 +29,11 @@ export const authService = {
     try {
       const response = await apiClient.post('/api/v1/auth/login', credentials);
       const { token } = response.data;
-      
+
       if (token) {
         localStorage.setItem('authToken', token);
       }
-      
+
       return response.data;
     } catch (error) {
       console.error('Login error:', error);
@@ -51,9 +51,14 @@ export const authService = {
     }
   },
 
-  async updateProfile(profileData: Partial<User>): Promise<User> {
+  async updateProfile(profileData: FormData | Partial<User>): Promise<User> {
     try {
-      const response = await apiClient.put('/api/v1/users/profile', profileData);
+      const isFormData = profileData instanceof FormData;
+      const response = await apiClient.put('/api/v1/users/profile', profileData, {
+        headers: {
+          ...(isFormData ? { 'Content-Type': 'multipart/form-data' } : {}),
+        },
+      });
       toast({
         title: "Success",
         description: "Profile updated successfully",

@@ -9,6 +9,7 @@ import { authService } from '@/services/authService';
 import { useAuthStore } from '@/store/useAuthStore';
 import { toast } from '@/hooks/use-toast';
 import { Loader2, Upload, User } from 'lucide-react';
+import { BASE_URL } from '@/services/apiClient';
 
 const Profile = () => {
   const { user, setUser } = useAuthStore();
@@ -25,12 +26,13 @@ const Profile = () => {
 
   useEffect(() => {
     if (user) {
+      const profileUrl = user.profile_url || (user as any).profile_url || (user as any).profile_image || (user as any).profileUrl || '';
       setFormData({
         name: user.name || '',
-        email: user.email || '',
-        profileUrl: user.profile_url || ''
+        email: user.email || (user as any).Email || '',
+        profileUrl: profileUrl
       });
-      setImagePreview(user.profile_url || '');
+      setImagePreview(profileUrl);
     }
   }, [user]);
 
@@ -61,43 +63,30 @@ const Profile = () => {
     e.preventDefault();
     setIsLoading(true);
 
-    // Ini adalah implementasi sementara yang hanya menampilkan toast
-    // Anda bisa mengganti ini dengan logika pembaruan profil yang sebenarnya nanti.
-    toast({
-      title: "Fitur Profil",
-      description: "Fungsionalitas perbarui profil akan segera diimplementasikan.",
-    });
-
-    // Simulasi loading agar user tahu ada sesuatu yang terjadi
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    setIsLoading(false);
-
-    // --- Kode pembaruan profil yang sebenarnya (dikomunikasikan untuk saat ini) ---
-    /*
     try {
-      let profileUrl = formData.profileUrl;
+      const formDataToSend = new FormData();
+      formDataToSend.append('name', formData.name);
 
       if (selectedImage) {
-        // TODO: Implementasikan unggahan gambar yang sebenarnya ke backend/penyimpanan Anda
-        profileUrl = imagePreview; // Ini hanya simulasi
-
-        toast({
-          title: "Catatan",
-          description: "Simulasi unggah gambar - di produksi, ini akan diunggah ke server Anda",
-        });
+        formDataToSend.append('profile_image', selectedImage);
       }
 
-      const updatedProfile = await authService.updateProfile({
-        name: formData.name,
-        profile_url: profileUrl,
-      });
+      const updatedProfile = await authService.updateProfile(formDataToSend);
 
-      setUser(updatedProfile);
+      // Merge results to keep email, created_at, role, etc if backend only returns partial data
+      if (user) {
+        setUser({ ...user, ...updatedProfile });
+      } else {
+        setUser(updatedProfile);
+      }
 
       toast({
         title: "Berhasil",
         description: "Profil berhasil diperbarui",
       });
+
+      // Reset selected image after successful upload
+      setSelectedImage(null);
     } catch (error) {
       console.error('Gagal memperbarui profil:', error);
       toast({
@@ -108,7 +97,6 @@ const Profile = () => {
     } finally {
       setIsLoading(false);
     }
-    */
   };
   // --- Akhir dari perubahan pada handleSubmit ---
 
@@ -119,6 +107,34 @@ const Profile = () => {
       .join('')
       .toUpperCase()
       .slice(0, 2);
+  };
+
+  const getFullImageUrl = (url: string) => {
+    if (!url) return '';
+
+    // If it's a data URL, return as is
+    if (url.startsWith('data:')) return url;
+
+    // Handle cases where backend returns absolute URLs with different IPs/domains
+    // e.g. "10.0.2.2/uploads/..." or "http://education.perpusatakaan/uploads/..."
+    let path = url;
+
+    if (url.includes('/uploads/')) {
+      // Extract everything from /uploads/ onwards
+      path = url.substring(url.indexOf('/uploads/'));
+    } else if (url.startsWith('http')) {
+      try {
+        const parsedUrl = new URL(url);
+        path = parsedUrl.pathname + parsedUrl.search;
+      } catch (e) {
+        // Fallback
+      }
+    }
+
+    // Prepend BASE_URL
+    const cleanBase = BASE_URL.endsWith('/') ? BASE_URL.slice(0, -1) : BASE_URL;
+    const cleanPath = path.startsWith('/') ? path : `/${path}`;
+    return `${cleanBase}${cleanPath}`;
   };
 
   return (
@@ -134,7 +150,7 @@ const Profile = () => {
             {/* Bagian Gambar Profil */}
             <div className="flex flex-col items-center space-y-4">
               <Avatar className="h-24 w-24">
-                <AvatarImage src={imagePreview} alt={formData.name} />
+                <AvatarImage src={getFullImageUrl(imagePreview)} alt={formData.name} />
                 <AvatarFallback className="text-lg">
                   {formData.name ? getInitials(formData.name) : <User className="h-12 w-12" />}
                 </AvatarFallback>
@@ -218,14 +234,21 @@ const Profile = () => {
             <div>
               <Label className="text-sm font-medium text-muted-foreground">Peran</Label>
               <p className="mt-1 text-sm font-medium capitalize">
-                {"Dosen"}
+                {user?.role || "Pengguna"}
               </p>
             </div>
 
             <div>
               <Label className="text-sm font-medium text-muted-foreground">Anggota Sejak</Label>
               <p className="mt-1 text-sm">
-                {user?.created_at ? new Date(user.created_at).toLocaleDateString('id-ID') : 'N/A'}
+                {(() => {
+                  const dateStr = user?.created_at || (user as any).CreatedAt || (user as any).createdAt;
+                  return dateStr ? new Date(dateStr).toLocaleDateString('id-ID', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric'
+                  }) : 'N/A';
+                })()}
               </p>
             </div>
           </div>

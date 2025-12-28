@@ -1,8 +1,8 @@
-
 import axios from 'axios';
 import { toast } from '@/hooks/use-toast';
 
-const BASE_URL = 'http://localhost:8080';
+// const BASE_URL = 'http://localhost:5757';
+export const BASE_URL = 'http://localhost:7878';
 
 export const apiClient = axios.create({
   baseURL: BASE_URL,
@@ -30,7 +30,7 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     console.error('API Error:', error);
-    
+
     if (error.response?.status === 401) {
       // Token expired or invalid
       localStorage.removeItem('authToken');
@@ -53,7 +53,7 @@ apiClient.interceptors.response.use(
         variant: "destructive",
       });
     }
-    
+
     return Promise.reject(error);
   }
 );

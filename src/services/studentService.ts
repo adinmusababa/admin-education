@@ -5,6 +5,7 @@ export interface Student {
   name: string;
   class: string;
   email: string;
+  birthday: string;
 }
 
 export interface StudentStats {
@@ -85,7 +86,7 @@ export const studentService = {
   ): Promise<Student> {
     try {
       const response = await apiClient.put(
-        `/api/v1/users/mahasiswa/${id}`,
+        `/api/v1/users/${id}`,
         studentData
       );
       return response.data;

@@ -3,20 +3,34 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { studentService, StudentStats } from '@/services/studentService';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Filter } from 'lucide-react';
 
 const Statistics = () => {
   const [statistics, setStatistics] = useState<StudentStats[]>([]);
+  const [filteredStatistics, setFilteredStatistics] = useState<StudentStats[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedClass, setSelectedClass] = useState<string | null>(null);
 
   useEffect(() => {
     fetchStatistics();
   }, []);
+
+  useEffect(() => {
+    if (selectedClass) {
+      setFilteredStatistics(statistics.filter(s => s.class === selectedClass));
+    } else {
+      setFilteredStatistics(statistics);
+    }
+  }, [selectedClass, statistics]);
 
   const fetchStatistics = async () => {
     try {
       setIsLoading(true);
       const data = await studentService.getStudentStats();
       setStatistics(data.usersScores);
+      setFilteredStatistics(data.usersScores);
     } catch (error) {
       console.error('Gagal mengambil statistik:', error);
     } finally {
@@ -27,7 +41,7 @@ const Statistics = () => {
   // Generate chapter columns (C1 to C13)
   const chapters = Array.from({ length: 13 }, (_, i) => `C${i + 1}`);
 
-  // Calculate average scores per chapter
+  // Calculate average scores per chapter (based on ALL data as requested)
   const chapterAverages = chapters.map(chapter => {
     const scores = statistics
       .map(student => student.chapterScores[chapter] || 0)
@@ -41,6 +55,9 @@ const Statistics = () => {
       studentCount: scores.length
     };
   });
+
+  // Generate A-Z classes
+  const classes = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
 
   if (isLoading) {
     return (
@@ -89,34 +106,70 @@ const Statistics = () => {
 
       {/* Detailed Statistics Table */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-4 sm:space-y-0">
           <CardTitle>Statistik Mahasiswa Individual</CardTitle>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className="text-purple-600 border-purple-200 hover:bg-purple-50">
+                + Pengklasifikasian kelas {selectedClass && `(${selectedClass})`}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80" align="end">
+              <div className="grid gap-4">
+                <div className="space-y-2">
+                  <h4 className="font-medium leading-none">Pilih Kelas</h4>
+                  <p className="text-sm text-muted-foreground">
+                    Filter tabel di bawah berdasarkan kelas siswa.
+                  </p>
+                </div>
+                <div className="grid grid-cols-6 gap-2">
+                  <Button
+                    variant={selectedClass === null ? "default" : "outline"}
+                    className="col-span-6 h-8"
+                    onClick={() => setSelectedClass(null)}
+                  >
+                    Semua
+                  </Button>
+                  {classes.map((cls) => (
+                    <Button
+                      key={cls}
+                      variant={selectedClass === cls ? "default" : "outline"}
+                      className="h-8 w-full p-0"
+                      onClick={() => setSelectedClass(cls === selectedClass ? null : cls)}
+                    >
+                      {cls}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto border rounded-md">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="sticky left-0 bg-background">ID</TableHead>
-                  <TableHead className="sticky left-12 bg-background">Nama</TableHead>
-                  <TableHead className="sticky left-48 bg-background">Kelas</TableHead>
+                  <TableHead className="w-[60px]">ID</TableHead>
+                  <TableHead className="min-w-[150px]">Nama</TableHead>
+                  <TableHead className="w-[100px]">Kelas</TableHead>
                   {chapters.map(chapter => (
                     <TableHead key={chapter} className="text-center min-w-16">
                       {chapter}
                     </TableHead>
                   ))}
-                  <TableHead className="text-center font-semibold">Rata-rata</TableHead>
+                  <TableHead className="text-center font-semibold min-w-24">Rata-rata</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {statistics.length === 0 ? (
+                {filteredStatistics.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={chapters.length + 4} className="text-center py-8 text-muted-foreground">
-                      Tidak ada data statistik tersedia
+                      Tidak ada data statistik tersedia untuk filter ini
                     </TableCell>
                   </TableRow>
                 ) : (
-                  statistics.map((student) => {
+                  filteredStatistics.map((student) => {
                     const scores = chapters.map(chapter => student.chapterScores[chapter] || 0);
                     const validScores = scores.filter(score => score > 0);
                     const average = validScores.length > 0
@@ -125,13 +178,13 @@ const Statistics = () => {
 
                     return (
                       <TableRow key={student.id}>
-                        <TableCell className="sticky left-0 bg-background font-medium">
+                        <TableCell className="font-medium">
                           {student.id}
                         </TableCell>
-                        <TableCell className="sticky left-12 bg-background font-medium">
+                        <TableCell className="font-medium">
                           {student.name}
                         </TableCell>
-                        <TableCell className="sticky left-48 bg-background">
+                        <TableCell>
                           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300">
                             {student.class}
                           </span>
@@ -183,7 +236,7 @@ const Statistics = () => {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-green-600">
-              {Math.max(...chapterAverages.map(c => c.average)).toFixed(1)}%
+              {chapterAverages.length > 0 ? Math.max(...chapterAverages.map(c => c.average)).toFixed(1) : '0.0'}%
             </div>
             <p className="text-xs text-muted-foreground">
               Chapter dengan kinerja terbaik
@@ -197,7 +250,9 @@ const Statistics = () => {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-red-600">
-              {Math.min(...chapterAverages.filter(c => c.average > 0).map(c => c.average)).toFixed(1)}%
+              {chapterAverages.some(c => c.average > 0)
+                ? Math.min(...chapterAverages.filter(c => c.average > 0).map(c => c.average)).toFixed(1)
+                : '0.0'}%
             </div>
             <p className="text-xs text-muted-foreground">
               Membutuhkan peningkatan
@@ -211,7 +266,9 @@ const Statistics = () => {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-blue-600">
-              {(chapterAverages.reduce((a, b) => a + b.average, 0) / chapterAverages.length).toFixed(1)}%
+              {chapterAverages.length > 0
+                ? (chapterAverages.reduce((a, b) => a + b.average, 0) / chapterAverages.length).toFixed(1)
+                : '0.0'}%
             </div>
             <p className="text-xs text-muted-foreground">
               Di seluruh chapter
@@ -222,5 +279,4 @@ const Statistics = () => {
     </div>
   );
 };
-
 export default Statistics;
